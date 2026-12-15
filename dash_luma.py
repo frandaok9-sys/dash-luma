@@ -430,7 +430,8 @@ def tamanos(p):
     return {f["ruta"]: f["tamano"] for f in listar(p)}
 
 
-def bajar(p, ruta):
+def bajar(p, ruta, esperado=None):
+    """Los bytes del archivo. Con esperado (el tamaño que muestra la lista), falla si llegó incompleto."""
     if p["tipo"] == "moonraker":
         datos = moonraker(p, "/server/files/gcodes/" + urllib.parse.quote(ruta), timeout=TIEMPO_TRANSFER, crudo=True)
     else:
@@ -440,10 +441,11 @@ def bajar(p, ruta):
                 datos = r.read(TOPE_ARCHIVO + 1)
         except Exception:
             raise Falla(f"no se pudo bajar el archivo de {p['nombre']}", 502)
-        datos = sin_cola_formulario(datos)
     if len(datos) > TOPE_ARCHIVO:
         raise Falla("el archivo es demasiado grande", 413)
-    return datos
+    if esperado is not None and len(datos) != esperado:
+        raise Falla(f"el archivo llegó incompleto de {p['nombre']} ({len(datos)} de {esperado} bytes): no se tocó nada", 502)
+    return sin_cola_formulario(datos) if p["tipo"] == "creality" else datos
 
 
 def subir(p, nombre, datos):
@@ -587,7 +589,7 @@ def renombrar(p, ruta, nuevo):
         moonraker(p, "/server/files/move?" + q, "POST", b"", timeout=30)
         return f"Renombrado a {nuevo}."
     # Las Creality no tienen una orden de renombrar: se sube con el nombre nuevo y se borra el viejo.
-    datos = bajar(p, ruta)
+    datos = bajar(p, ruta, hay[ruta])
     subir(p, nuevo, datos)
     borrar(p, ruta)
     return f"Renombrado a {nuevo}."
@@ -608,7 +610,7 @@ def copiar(de, a, ruta, mover=False, reemplazar=False):
         raise Falla(f"{a['nombre']} está imprimiendo uno con ese nombre")
     if nombre in tamanos(a) and not reemplazar:
         raise Falla(f"ya hay un {nombre} en {a['nombre']}", 409)
-    datos = bajar(de, ruta)
+    datos = bajar(de, ruta, hay[ruta])
     subir(a, nombre, datos)
     texto = f"{'Movido' if mover else 'Copiado'} a {a['nombre']}: {nombre}."
     if mover:
@@ -947,6 +949,14 @@ class Manejador(http.server.BaseHTTPRequestHandler):
             return True
         return urllib.parse.urlsplit(origen).netloc == self.headers.get("Host", "")
 
+    def host_ok(self):
+        """Sin --red solo se atiende a esta compu por su nombre: corta a otras webs que intenten usar
+        Dash Luma a través del navegador (DNS rebinding)."""
+        if EN_RED:
+            return True
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].strip("[]").lower()
+        return host in ("127.0.0.1", "localhost", "::1")
+
     def clave_api_ok(self):
         clave = CFG["clave_api"]
         if not clave:
@@ -960,6 +970,8 @@ class Manejador(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         ruta = urllib.parse.urlsplit(self.path).path
         try:
+            if not self.host_ok():
+                return self.error(403, "abrí Dash Luma en http://127.0.0.1")
             m = OCTOPRINT.match(ruta)
             if m:
                 return self.octoprint_get(m.group(1), m.group(2))
@@ -980,6 +992,8 @@ class Manejador(http.server.BaseHTTPRequestHandler):
             return self.archivo_web(ruta.lstrip("/") or "index.html")
         except Falla as e:
             self.error(e.codigo, str(e))
+        except FileNotFoundError:
+            self.error(404, "ese archivo ya no está")
         except (BrokenPipeError, ConnectionResetError):
             pass
 
@@ -1057,8 +1071,13 @@ class Manejador(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         ruta = urllib.parse.urlsplit(self.path).path
         try:
+            if not self.host_ok():
+                return self.error(403, "abrí Dash Luma en http://127.0.0.1")
             m = OCTOPRINT.match(ruta)
             if m:
+                # Los laminadores no mandan Origin; un navegador sí. Así ninguna web puede mandar a imprimir.
+                if self.headers.get("Origin"):
+                    return self.error(403, "pedido de una página web")
                 return self.octoprint_post(m.group(1), m.group(2))
             if ruta == "/entrar":
                 return self.entrar()
@@ -1075,6 +1094,8 @@ class Manejador(http.server.BaseHTTPRequestHandler):
             self.error(404, "no existe")
         except Falla as e:
             self.error(e.codigo, str(e))
+        except FileNotFoundError:
+            self.error(404, "ese archivo ya no está")
         except (BrokenPipeError, ConnectionResetError):
             pass
 

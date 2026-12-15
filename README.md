@@ -15,8 +15,8 @@ Es un solo programa en Python, sin nada que instalar aparte de Python. Corre en 
 
 | Tipo en `config.json` | Impresoras | Estado |
 |---|---|---|
-| `moonraker` | Las que tienen Klipper con Moonraker: Creality Hi, Ender con Klipper, Voron, Sovol SV06/SV07 con Klipper, K1 rooteadas, Raspberry con MainsailOS o FluiddPI | Probado con Creality Hi y Ender-3 V3 SE con Klipper |
-| `creality` | Creality con el firmware de fábrica que se maneja desde Creality Print por wifi (websocket en el puerto 9999) | Probado con Ender-3 V3 KE. Las K1, K1C y K1 Max usan el mismo sistema, pero no están probadas |
+| `moonraker` | Las que tienen Klipper con Moonraker: Creality Hi, Ender con Klipper, Voron, Sovol SV06/SV07 con Klipper, K1 rooteadas, Raspberry con MainsailOS o FluiddPI | Lectura de estado y archivos verificada con Creality Hi y Ender-3 V3 SE con Klipper |
+| `creality` | Creality con el firmware de fábrica que se maneja desde Creality Print por wifi (websocket en el puerto 9999) | Lectura de estado y archivos verificada con Ender-3 V3 KE; las órdenes vienen de código ya usado con esa impresora. Las K1, K1C y K1 Max usan el mismo sistema, pero no están probadas |
 
 Las impresoras con Marlin conectadas por USB, sin Klipper, no se pueden manejar desde acá.
 
