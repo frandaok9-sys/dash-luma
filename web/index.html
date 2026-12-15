@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dash Luma</title>
+<link rel="icon" href="icono.svg" type="image/svg+xml">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="barra">
+  <div class="marca"><img src="icono.svg" alt="" width="26" height="26"><span>Dash Luma</span></div>
+  <nav class="pestanas" role="tablist">
+    <button role="tab" data-vista="impresoras" aria-selected="true">Impresoras</button>
+    <button role="tab" data-vista="bandeja">Bandeja <span id="cuenta-bandeja" class="cuenta" hidden></span></button>
+    <button role="tab" data-vista="camaras">Cámaras</button>
+    <button role="tab" data-vista="pedidos">Pedidos</button>
+  </nav>
+  <div class="usuario" id="usuario" hidden>
+    <span id="nombre-usuario"></span>
+    <form method="post" action="/salir"><button class="enlace">Salir</button></form>
+  </div>
+</header>
+
+<main>
+  <section id="vista-impresoras" class="vista">
+    <div id="grilla-impresoras" class="grilla"></div>
+    <p id="sin-impresoras" class="vacio" hidden>No hay impresoras en <code>config.json</code>. Copiá <code>config.example.json</code>, poné las tuyas y volvé a abrir Dash Luma.</p>
+  </section>
+
+  <section id="vista-bandeja" class="vista" hidden>
+    <div class="soltar" id="soltar">
+      <input type="file" id="elegir-bandeja" multiple hidden accept=".gcode,.gco,.g,.bgcode,.3mf,.stl,.obj,.step,.stp,.amf">
+      <p><strong>Arrastrá acá</strong> un gcode para guardarlo, o un proyecto <code>.3mf</code> / <code>.stl</code> para laminarlo.</p>
+      <button class="boton" id="boton-elegir">Elegir archivos</button>
+      <p class="chico" id="laminador-info"></p>
+    </div>
+    <div id="laminados"></div>
+    <div id="lista-bandeja" class="lista"></div>
+    <p id="bandeja-vacia" class="vacio" hidden>La bandeja está vacía. Lo que mandes desde el laminador o subas acá aparece en esta lista.</p>
+    <details class="ayuda">
+      <summary>Conectar el laminador (Orca, PrusaSlicer, Cura)</summary>
+      <p>En el laminador agregá una <em>impresora física</em> de tipo <strong>OctoPrint</strong> con una de estas direcciones. Con la de una impresora, "Subir e imprimir" la manda directo; con la de la bandeja, el archivo queda acá para elegir después.</p>
+      <ul id="direcciones-octoprint"></ul>
+      <p class="chico" id="nota-clave-api"></p>
+    </details>
+  </section>
+
+  <section id="vista-camaras" class="vista" hidden>
+    <div id="grilla-camaras" class="grilla grilla-camaras"></div>
+    <p id="sin-camaras" class="vacio" hidden>No hay cámaras en <code>config.json</code>. Sumalas en la lista <code>camaras</code> con la dirección de su video (MJPEG) o de su foto.</p>
+  </section>
+
+  <section id="vista-pedidos" class="vista" hidden>
+    <div class="acciones-pedidos">
+      <button class="boton principal" id="nuevo-pedido">Nuevo pedido</button>
+      <input type="search" id="buscar-pedido" placeholder="Buscar por cliente, producto o nota">
+    </div>
+    <div id="tablero" class="tablero"></div>
+  </section>
+</main>
+
+<dialog id="dialogo-pedido">
+  <form method="dialog" id="form-pedido">
+    <h2 id="titulo-pedido">Pedido</h2>
+    <div class="campos">
+      <label>Producto<input name="producto" required maxlength="120"></label>
+      <label>Cantidad<input name="cantidad" type="number" min="1" value="1"></label>
+      <label>Cliente<input name="cliente" maxlength="120"></label>
+      <label>Contacto<input name="contacto" maxlength="120" placeholder="teléfono, mail o usuario"></label>
+      <label>Color o material<input name="color" maxlength="80"></label>
+      <label>Entrega<input name="entrega" type="date"></label>
+      <label>Precio<input name="precio" maxlength="40"></label>
+      <label>Columna<select name="columna"></select></label>
+      <label>Impresora<select name="impresora"></select></label>
+      <label class="ancho">Notas<textarea name="notas" rows="3" maxlength="2000"></textarea></label>
+    </div>
+    <div class="pie-dialogo">
+      <button type="button" class="boton peligro" id="borrar-pedido">Borrar</button>
+      <span class="espacio"></span>
+      <button value="cancelar" class="boton" formnovalidate>Cancelar</button>
+      <button value="guardar" class="boton principal">Guardar</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="dialogo-confirmar">
+  <form method="dialog">
+    <p id="texto-confirmar"></p>
+    <div id="extra-confirmar"></div>
+    <div class="pie-dialogo">
+      <span class="espacio"></span>
+      <button value="no" class="boton">Cancelar</button>
+      <button value="si" class="boton principal" id="si-confirmar">Sí</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="avisos" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+# Lo de cada taller: no se sube
+config.json
+datos/
+*.gcode
+*.bgcode
+*.3mf
+*.stl
+
+# Python y sistema
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db
+desktop.ini

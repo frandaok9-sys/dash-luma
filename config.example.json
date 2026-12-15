@@ -1,0 +1,48 @@
+{
+  "puerto": 8765,
+
+  "impresoras": [
+    {
+      "id": "hi",
+      "nombre": "Creality Hi",
+      "tipo": "moonraker",
+      "direccion": "192.168.0.50",
+      "modelo": "Creality Hi",
+      "cfs": true,
+      "camara": "taller"
+    },
+    {
+      "id": "ender1",
+      "nombre": "Ender 3 V3 SE (Klipper)",
+      "tipo": "moonraker",
+      "direccion": "192.168.0.51:7125",
+      "modelo": "Ender-3 V3 SE"
+    },
+    {
+      "id": "ke1",
+      "nombre": "Ender 3 V3 KE",
+      "tipo": "creality",
+      "direccion": "192.168.0.52",
+      "modelo": "Ender-3 V3 KE"
+    }
+  ],
+
+  "camaras": [
+    {
+      "id": "taller",
+      "nombre": "Cámara del taller",
+      "video": "http://192.168.0.60:8080/?action=stream",
+      "foto": "http://192.168.0.60:8080/?action=snapshot",
+      "impresora": "hi"
+    }
+  ],
+
+  "laminador": {
+    "programa": "",
+    "ajustes": {}
+  },
+
+  "clave_api": "",
+
+  "columnas_pedidos": ["Nuevo", "En cola", "Imprimiendo", "Listo", "Entregado"]
+}
