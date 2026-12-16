@@ -11,6 +11,21 @@ Un tablero web para manejar todas tus impresoras 3D desde una sola pantalla: la 
 
 Es un solo programa en Python, sin nada que instalar aparte de Python. Corre en Windows, Mac y Linux.
 
+## Empezá acá
+
+1. Instalá [Python](https://www.python.org/downloads/). En Windows, tildá **"Add python.exe to PATH"**.
+2. Bajá Dash Luma: botón verde **Code → Download ZIP**, y descomprimilo.
+3. Prendé las impresoras, conectadas al mismo wifi o router que la compu.
+4. Abrí `iniciar_windows.bat` (en Mac o Linux, `./iniciar_mac_linux.sh`). La primera vez busca tus impresoras en la red, te pregunta si las guarda y abre el tablero en el navegador.
+
+Después:
+
+- **[Conectar tus impresoras](docs/CONECTAR.md):** cuáles sirven, búsqueda automática, carga a mano y qué hacer si no aparecen.
+- **[Usar el tablero](docs/USAR.md):** imprimir, archivos, bandeja, cámaras y pedidos.
+- **[Conectar Orca, PrusaSlicer o Cura](#conectar-el-laminador)** para mandar los gcode directo.
+
+> **¿Usás un asistente de IA** (Claude, ChatGPT, Cursor)? Pasale el link de este repositorio y pedile *"ayudame a instalarlo y conectar mis impresoras"*. Las instrucciones para el asistente están en [AGENTS.md](AGENTS.md).
+
 ## Qué impresoras funcionan
 
 | Tipo en `config.json` | Impresoras | Estado |
@@ -43,7 +58,15 @@ Sin git: en GitHub tocá **Code → Download ZIP** y descomprimilo donde quieras
 
 ### 3. Tus impresoras
 
-Copiá `config.example.json` con el nombre `config.json` y editalo con el Bloc de notas o cualquier editor de texto. Por cada impresora:
+Lo más fácil es que Dash Luma las busque:
+
+```
+python dash_luma.py --buscar
+```
+
+Recorre la red de tu casa, muestra las impresoras que encuentra y las guarda en `config.json`. Si hay problemas, mirá [docs/CONECTAR.md](docs/CONECTAR.md).
+
+A mano: copiá `config.example.json` con el nombre `config.json` y editalo con el Bloc de notas o cualquier editor de texto. Por cada impresora:
 
 | Campo | Qué poner |
 |---|---|

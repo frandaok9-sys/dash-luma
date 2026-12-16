@@ -16,6 +16,7 @@ Solo usa la biblioteca estándar de Python 3.9 o más nueva. Uso:
     python dash_luma.py --red            toda la red de la casa, con usuario y clave
     python dash_luma.py --usuario NOMBRE crea un usuario (o le cambia la clave) para --red
     python dash_luma.py --sin-abrir      no abre el navegador al arrancar
+    python dash_luma.py --buscar [RED]   busca impresoras en la red y las suma a config.json
 La configuración está en config.json (copiá config.example.json). Los datos propios (pedidos,
 bandeja, usuarios) van en la carpeta datos/, que no se sube a git.
 """
@@ -77,7 +78,8 @@ class Falla(Exception):
 
 def leer_config():
     if not os.path.exists(CONFIG):
-        print(f"No encuentro {CONFIG}.\nCopiá config.example.json como config.json y poné tus impresoras.")
+        print(f"No encuentro {CONFIG}.\nBuscá tus impresoras con: python dash_luma.py --buscar\n"
+              "o copiá config.example.json como config.json y poné tus impresoras a mano.")
         sys.exit(1)
     with open(CONFIG, encoding="utf-8") as f:
         cfg = json.load(f)
@@ -1238,6 +1240,170 @@ class Servidor(http.server.ThreadingHTTPServer):
     allow_reuse_address = False
 
 
+# ---------------- buscar impresoras en la red ----------------
+PUERTOS_MOONRAKER = (7125, 7126, 7127, 7128)
+
+
+def puerto_abierto(ip, puerto, espera=0.6):
+    try:
+        with socket.create_connection((ip, puerto), timeout=espera):
+            return True
+    except OSError:
+        return False
+
+
+def leer_json(url, espera=3):
+    with urllib.request.urlopen(url, timeout=espera) as r:
+        return json.loads(r.read(1_000_000) or b"{}")
+
+
+def probar_equipo(ip):
+    """Lo que se encuentra en una IP: una lista de impresoras (puede haber varias Moonraker en una compu)."""
+    halladas = []
+    for puerto in PUERTOS_MOONRAKER:
+        if not puerto_abierto(ip, puerto):
+            continue
+        base = f"http://{ip}:{puerto}"
+        try:
+            info = (leer_json(base + "/server/info") or {}).get("result") or {}
+        except urllib.error.HTTPError as e:
+            if e.code in (401, 403):
+                halladas.append({"tipo": "moonraker", "direccion": f"{ip}:{puerto}", "nombre": f"Klipper {ip}:{puerto}",
+                                 "modelo": "", "aviso": "Moonraker pide permiso: sumá la IP de esta compu en "
+                                 "[authorization] trusted_clients de moonraker.conf, o poné su clave_api"})
+            continue
+        except Exception:
+            continue
+        if "klippy_state" not in info and "moonraker_version" not in info:
+            continue
+        nombre, modelo, cfs = "", "", False
+        try:
+            pi = (leer_json(base + "/printer/info") or {}).get("result") or {}
+            nombre = str(pi.get("hostname") or "")
+        except Exception:
+            pass
+        try:
+            objetos = (leer_json(base + "/printer/objects/list") or {}).get("result", {}).get("objects", [])
+            cfs = "box" in objetos
+        except Exception:
+            pass
+        try:
+            maq = (leer_json(base + "/machine/system_info") or {}).get("result", {}).get("system_info", {})
+            modelo = str((maq.get("product_info") or {}).get("machine_type") or "")
+        except Exception:
+            pass
+        if not nombre or nombre.lower() in ("localhost", "raspberrypi", "mainsailos", "fluiddpi"):
+            nombre = f"Klipper {ip}"
+        halladas.append({"tipo": "moonraker", "direccion": f"{ip}:{puerto}", "nombre": nombre,
+                         "modelo": modelo, "cfs": cfs})
+    if len(halladas) > 1:          # varias impresoras en la misma compu: se distinguen por el puerto
+        for h in halladas:
+            h["nombre"] += " " + h["direccion"].rsplit(":", 1)[1]
+    if not halladas and puerto_abierto(ip, 9999):
+        try:
+            d = creality_ws(ip, [], esperar="model", segundos=4)
+        except Exception:
+            d = {}
+        if d:
+            halladas.append({"tipo": "creality", "direccion": ip,
+                             "nombre": str(d.get("hostname") or f"Creality {ip}"), "modelo": str(d.get("model") or "")})
+    return halladas
+
+
+def buscar_impresoras(red=None):
+    """Recorre las 254 direcciones de la red de la casa y devuelve las impresoras que contestan."""
+    if not red:
+        red = ip_local().rsplit(".", 1)[0]
+    red = red.rstrip(".")
+    if not re.fullmatch(r"\d{1,3}\.\d{1,3}\.\d{1,3}", red):
+        raise SystemExit(f"No entiendo la red {red!r}: escribí las tres primeras partes, por ejemplo 192.168.0")
+    print(f"Buscando impresoras en {red}.1 a {red}.254 (tarda unos 20 segundos)…")
+    halladas, cerrojo_lista = [], threading.Lock()
+
+    def uno(ip):
+        r = probar_equipo(ip)
+        if r:
+            with cerrojo_lista:
+                halladas.extend(r)
+
+    hilos = []
+    for n in range(1, 255):
+        h = threading.Thread(target=uno, args=(f"{red}.{n}",), daemon=True)
+        h.start()
+        hilos.append(h)
+        if len(hilos) >= 64:
+            for x in hilos:
+                x.join()
+            hilos = []
+    for x in hilos:
+        x.join()
+    clave = lambda p: tuple(int(x) for x in re.split(r"[.:]", p["direccion"]))
+    return sorted(halladas, key=clave)
+
+
+def id_para(nombre, usados):
+    base = re.sub(r"[^a-z0-9]+", "-", nombre.lower()).strip("-")[:24] or "impresora"
+    pid, n = base, 2
+    while pid in usados or pid == "bandeja":
+        pid, n = f"{base}-{n}", n + 1
+    usados.add(pid)
+    return pid
+
+
+def comando_buscar():
+    """python dash_luma.py --buscar [192.168.0] [--si]: busca y suma a config.json las impresoras nuevas."""
+    i = sys.argv.index("--buscar")
+    red = sys.argv[i + 1] if i + 1 < len(sys.argv) and not sys.argv[i + 1].startswith("--") else None
+    halladas = buscar_impresoras(red)
+    if os.path.exists(CONFIG):
+        with open(CONFIG, encoding="utf-8") as f:
+            cfg = json.load(f)
+    else:
+        with open(os.path.join(AQUI, "config.example.json"), encoding="utf-8") as f:
+            cfg = json.load(f)
+        cfg["impresoras"], cfg["camaras"] = [], []
+    def normal(d):
+        d = re.sub(r"^https?://", "", str(d)).rstrip("/")
+        return d if ":" in d else d + ":?"
+    ya = {normal(p.get("direccion", "")) for p in cfg.get("impresoras", [])}
+    ya |= {d.replace(":7125", ":?") for d in ya}
+    nuevas = [p for p in halladas if normal(p["direccion"]) not in ya and normal(p["direccion"]).replace(":7125", ":?") not in ya]
+    if not halladas:
+        print("No encontré impresoras. Revisá que estén prendidas y en la misma red (el mismo wifi o router) que esta compu.\n"
+              "Si tu red es otra, decímela: python dash_luma.py --buscar 192.168.1")
+        return
+    print(f"\nEncontré {len(halladas)}:")
+    for p in halladas:
+        marca = "  (ya está en config.json)" if p not in nuevas else ""
+        extra = ", con caja de filamentos" if p.get("cfs") else ""
+        print(f"  {p['direccion']:<22} {p['tipo']:<10} {p['nombre']}  {p.get('modelo') or ''}{extra}{marca}")
+        if p.get("aviso"):
+            print(f"      ⚠ {p['aviso']}")
+    if not nuevas:
+        print("\nNo hay nada nuevo para sumar.")
+        return
+    if "--si" not in sys.argv:
+        try:
+            r = input(f"\n¿Sumo las {len(nuevas)} nuevas a config.json? [S/n] ").strip().lower()
+        except EOFError:
+            r = "n"
+        if r not in ("", "s", "si", "sí", "y", "yes"):
+            print("No cambié nada.")
+            return
+    usados = {str(p.get("id")) for p in cfg.get("impresoras", [])}
+    for p in nuevas:
+        nueva = {"id": id_para(p["nombre"], usados), "nombre": p["nombre"], "tipo": p["tipo"],
+                 "direccion": p["direccion"], "modelo": p.get("modelo") or ""}
+        if p.get("cfs"):
+            nueva["cfs"] = True
+        cfg.setdefault("impresoras", []).append(nueva)
+    with open(CONFIG, "w", encoding="utf-8") as f:
+        json.dump(cfg, f, ensure_ascii=False, indent=2)
+    print(f"\nListo: {len(nuevas)} sumadas a {CONFIG}.\n"
+          "Cambiá los nombres si querés, y poné el mismo \"modelo\" a las impresoras iguales para poder copiar archivos entre ellas.\n"
+          "Después abrí Dash Luma: python dash_luma.py (o iniciar_windows.bat).")
+
+
 def ip_local():
     try:
         s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -1251,10 +1417,23 @@ def ip_local():
 
 def main():
     global CFG, POR_ID
+    try:
+        sys.stdout.reconfigure(errors="replace")
+    except Exception:
+        pass
     if "--usuario" in sys.argv:
         i = sys.argv.index("--usuario")
         crear_usuario(sys.argv[i + 1] if i + 1 < len(sys.argv) else "")
         return
+    if "--buscar" in sys.argv:
+        return comando_buscar()
+    if not os.path.exists(CONFIG) and sys.stdin and sys.stdin.isatty():
+        print("Todavía no hay config.json: busco tus impresoras en la red.\n")
+        sys.argv.append("--buscar")
+        comando_buscar()
+        if not os.path.exists(CONFIG):
+            return
+        print()
     CFG = leer_config()
     POR_ID = {p["id"]: p for p in CFG["impresoras"]}
     if EN_RED and not leer_usuarios():
